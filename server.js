@@ -1,3 +1,4 @@
+import {botMove} from './bots.js'
 import {gzipSync} from 'node:zlib'
 import {networkInterfaces,tmpdir} from 'node:os'
 import {Social} from './web/social.js'
@@ -32,7 +33,24 @@ export function createRoom(code=""){
   const host=token(),key=token(),path='/'+key+'/'
   let motion=null,invite='',version=0,game=null
   let social;const seats=[],waiting=new Set()
-  const sync=()=>{version++;for(const finish of [...waiting])finish()}
+  function play(id,input){
+        game.validate(id,input)
+        motion=Array.isArray(input)?{who:id,type:'effect'}:{who:id,type:input.type,...(['build','bonus'].includes(input.type)?{card:input.card,friends:input.friends}:['join','use'].includes(input.type)?{card:input.card,target:input.target}:{})}
+  }
+  let botTimer
+  function sync(){
+    version++
+    for(const finish of [...waiting])finish()
+    clearTimeout(botTimer)
+    const id=game?.prompt?.who,bot=seats[id]?.bot
+    if(!bot)return
+    botTimer=setTimeout(()=>{
+      const input=botMove(game.view(id),bot-1)
+      play(id,input)
+      sync()
+    },!motion?2900:game.prompt.options?850:1700)
+    botTimer.unref()
+  }
   const server=http.createServer(async(req,res)=>{
     res.setHeader('Cache-Control','private, no-store')
     res.setHeader('Referrer-Policy','no-referrer')
@@ -53,7 +71,7 @@ export function createRoom(code=""){
       for await(const b of req){body+=b;if(body.length>5000)return send({},413)}
       const {action,auth,name,rev,input}=JSON.parse(body)
       let id=seats.findIndex(s=>s.auth===auth)
-      const state=()=>({rev:version,id,code,invite,motion,names:seats.map(s=>s.name),game:game?.view(id)})
+      const state=()=>({rev:version,id,code,invite,motion,bots:seats.map(s=>!!s.bot),names:seats.map(s=>s.name),game:game?.view(id)})
       if(action==='join'&&id<0){
         const nickname=String(name??'').trim().slice(0,12)
         if(!nickname||seats.some(s=>s.name===nickname))throw Error('请换一个未使用的昵称')
@@ -74,19 +92,23 @@ export function createRoom(code=""){
         if(rev!==version)return send(state())
         if(waiting.size>32)return send({error:'连接过多'},429)
         const finish=()=>{clearTimeout(timer);waiting.delete(finish);if(!res.destroyed)send(state())}
-        const timer=setTimeout(finish,15000)
+        const timer=setTimeout(finish,7000)
         waiting.add(finish)
         res.once('close',()=>{clearTimeout(timer);waiting.delete(finish)})
         return
       }
       if(action==='join')return send(state())
       if(rev!==version)throw Error('桌面刚刚更新，请重新选择')
-      if(action==='start'&&id===0&&seats.length>=2&&!game){
+      if(action==='bot'&&id===0&&!game&&seats.length<4){
+        const bot=[1,2,3].find(b=>!seats.some(s=>s.bot===b))
+        let name=['松子','阿焰','团团'][bot-1]+' · AI'
+        while(seats.some(s=>s.name===name))name+='✦'
+        seats.push({auth:token(),bot,name})
+      }else if(action==='start'&&id===0&&seats.length>=2&&!game){
         social=new Social(seats.length);motion=null;game=new Game(seats.map(s=>s.name));game.begin()
       }else if(action==='again'&&id===0&&game?.result)game=null
       else if(action==='move'&&game){
-        game.validate(id,input)
-        motion=Array.isArray(input)?{who:id,type:'effect'}:{who:id,type:input.type,...(['build','bonus'].includes(input.type)?{card:input.card,friends:input.friends}:['join','use'].includes(input.type)?{card:input.card,target:input.target}:{})}
+        play(id,input)
       }
       else if(action==='leave'&&!game&&id>0){seats.splice(id,1);sync();return send({left:true})}
       else if(action==='kick'&&!game&&!id&&Number.isInteger(input)&&input>0&&input<seats.length)seats.splice(input,1)

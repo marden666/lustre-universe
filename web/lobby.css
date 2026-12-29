@@ -179,3 +179,71 @@ body.playing{min-height:0;height:100vh;height:100dvh;padding:env(safe-area-inset
  .playing:has(.picker) #pad{display:none}
  .lobby aside #notice{margin-top:3px}
 }
+.botButton{width:100%;font-weight:bold;color:#80501c;border:1px dashed #bc8031;background:#fff3cf;margin:7px 0;padding:8px}
+.onMat .board .bar,#stage.flat #seats{display:none!important}
+#stage.flat #flat{padding:8px;display:flex;flex-direction:column;gap:7px;overflow:hidden;background:radial-gradient(ellipse at 50% 47%,#267768,#143e3c);isolation:isolate}
+.matTop,.bank{display:flex;gap:8px;align-items:center;justify-content:center;flex:none;width:100%;max-width:1100px;margin:auto}
+.matTop button,.bank button{padding:7px 12px;font-size:13px;background:#092b2b80;color:#fff1ce;border-color:#e9d09866;white-space:nowrap}
+.matTop .ticker{flex:1;min-width:0;text-overflow:ellipsis;overflow:hidden;background:#123934b3;color:#ffdd8e;font-weight:bold}
+.matRows{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:minmax(110px,1fr);flex:1;gap:9px;width:100%;max-width:1100px;margin:auto;overflow:auto;min-height:0}
+.matRows.count2{grid-template-columns:100%}
+.matRows.count3 .matSeat:last-child{grid-column:1/-1}
+.matSeat{display:flex;gap:7px;min-width:0;align-items:center;padding:7px;background:#143c386e;box-shadow:inset 0 0 16px #06252350;border:1px solid #a5dac949;border-radius:14px}
+.matSeat.current{border:2px solid #efc060;background:#27584c;box-shadow:inset 0 0 25px #ffbd4730}
+.matSeat.s0{--color:#ea8050}.matSeat.s1{--color:#5ba6cd}.matSeat.s2{--color:#dfac38}.matSeat.s3{--color:#a392da}
+.badge{width:94px;flex:none;display:grid;justify-items:center;gap:3px;color:#fff7d9;line-height:1.32}
+.badge .avatar{font:23px Georgia;color:white;background:var(--color);width:34px;height:34px;display:grid;place-items:center;border:2px solid #ffe7b9;border-radius:50%}
+.badge b{max-width:90px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:14px}
+.badge small,.badge em{color:#ffe5ad;font-size:12px;font-family:inherit;white-space:nowrap}
+.current .badge em{color:#593405;background:#ffdb80;border-radius:12px;padding:1px 9px}
+.matGames{display:flex;overflow-x:auto;min-width:0;flex:1;gap:12px;height:100%;align-items:center;padding:4px;scrollbar-width:thin;scrollbar-color:#f8dd9677 transparent;position:relative}
+.openSpace{width:100%;color:#abcfbe;border:1px dashed #a4c5b54a;border-radius:10px;padding:18px 3px;font-size:13px}
+.matCard{position:relative;flex:none;width:clamp(100px,14vw,150px);height:min(95%,140px);padding:0 6px 6px 0;background:none;border:0;isolation:isolate}
+.matCard .cover,.stack i{position:absolute;inset:0 6px 6px 0;border-radius:8px}
+.stack i{display:block;width:auto;height:auto;background:#d49c68;border:1px solid #ffefbd;transform:translate(calc(2px + 1.4px * var(--n)),calc(2px + 1.4px * var(--n)))}
+.cover{background:linear-gradient(150deg,var(--wash),#fffaf0);border:2px solid var(--tone);display:flex;flex-direction:column;justify-content:center;align-items:center;gap:5px;box-shadow:inset 0 0 0 2px #fff9e1;color:var(--tone);padding:3px}
+.cover small{font-weight:600;color:var(--tone);font-size:12px}
+.cover strong{font:bold 17px var(--kai)}
+.cover span{font-size:11px;color:#78523c}
+.cover>*{max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.matCard.selected .cover{outline:3px solid #f8c134}
+.bank img{width:36px}.bank button{background:#144343;box-shadow:0 2px #a17a43;opacity:1}
+.bank .member{background:#653921}
+.flying{position:absolute;left:0;top:0;width:54px;height:36px;border:2px double #ffd275;border-radius:6px;color:#814e1d;background:#ffecb6;box-shadow:0 6px 10px #002f2e70;font-size:12px;overflow:hidden;display:grid;place-items:center;pointer-events:none}
+#stage.flat #gallery:not([hidden]){background:#153a36f7;box-shadow:0 6px 32px #0006}
+@media(orientation:portrait){
+ .matRows{grid-template-columns:100%;grid-auto-rows:minmax(89px,1fr);gap:6px}
+ .matSeat{padding:4px;gap:3px}
+ .matGames{gap:7px}
+ .badge{width:75px;gap:1px}.badge b{font-size:12px;max-width:70px}
+ .badge small,.badge em{font-size:11px}.badge .avatar{width:26px;height:26px;font-size:18px}
+ .matTop button{padding:7px 6px;font-size:12px}
+ .cover{gap:2px}.cover strong{font-size:14px}.cover small{font-size:11px}
+}
+@media(max-height:560px) and (orientation:landscape){
+ #stage.flat #flat{padding:3px 6px;gap:4px}
+ .matTop,.bank{gap:5px}
+ .matTop button,.bank button{padding:4px 9px;font-size:12px}
+ .matTop{padding-right:0}
+ .bank{display:none}
+ .matRows{grid-auto-rows:minmax(68px,1fr);gap:4px}
+ .matSeat{padding:2px;gap:2px;border-radius:8px}
+ .matGames{gap:6px;padding:1px}
+ .matCard{height:min(100%,102px);width:clamp(90px,14vw,123px)}
+ .cover{gap:1px;padding:2px}.cover strong{font-size:14px}.cover small,.cover span{font-size:10px}
+ .badge{width:85px;gap:0;grid-template-columns:18px 1fr}
+ .badge b{font-size:11px;max-width:61px}.badge em,.badge small{grid-column:1/-1;font-size:10px}.badge .avatar{width:18px;height:18px;font-size:12px;border-width:1px}
+ .botButton{margin:3px 0;padding:5px}
+ #stage.flat #gallery:not([hidden]){align-items:safe center}
+}
+@media(max-width:600px){
+ body:not(.playing) header:has(#screen) .brand{font-size:0}
+ body:not(.playing) header:has(#screen) nav button{padding:5px 6px;white-space:nowrap;font-size:12px}
+ .matTop button{font-size:11px}
+ .matCard{width:107px}
+}
+@media(orientation:landscape) and (max-height:560px){
+ #cam{gap:2px;max-width:72%}
+ #cam button{padding:4px}
+ #stage:not(.flat) #seats{max-width:calc(100% - 350px)}
+}

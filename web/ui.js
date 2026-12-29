@@ -1,3 +1,60 @@
+const mobile=matchMedia('(pointer:coarse), (max-width:760px)').matches
+let tabletop=mobile,announced=0
+function publicMove(g){
+ const m=state.motion
+ if(g.players[0].count===null)return '河狸 · 请秘密作答'
+ if(!m)return '起始玩家 · '+state.names[g.start]
+ if(m.type==='effect')return g.log.find(x=>!x.startsWith('第 '))||'结算中'
+ return state.names[m.who]+' · '+titles[m.type]+(m.target?'「'+label(m.target)+'」':m.card?'「'+label(m.card)+'」':'')
+}
+function tableView(g,id){
+ const area=$('#flat')
+ const pos=area.querySelector('.matRows')?.scrollTop||0
+ const saved=[...area.querySelectorAll('.matGames')].map(e=>e.scrollLeft)
+ const people=[...g.players.filter(p=>p.id!==id),g.players[id]]
+ const m=state.motion,animate=m&&announced!==state.rev&&m.type!=='effect'
+ const msg=publicMove(g)
+ const zone=(p,i)=>{
+  const owner=p.id===id?'我':p.name
+  const active=g.wait===p.id
+  const gameCards=p.tables.map(t=>{
+   const k=t.card,c=C[k],type=c.type||'德式',members=t.friends
+   const stack=members.slice(0,4).map((key,j)=>'<i style="--n:'+j+'"></i>').join('')
+   return button(mode==='join'?'choose':'table',
+    '<div class="stack">'+stack+'</div><div class="cover"><small>'+glyph[type]+' '+type+' '+members.length+(c.max?'/'+c.max:'')+' 人</small><strong>'+esc(label(k))+'</strong><span>'+members.map(key=>esc(C[key].name||label(key))).join(' · ')+'</span></div>',
+    k,'matCard '+type+(chosen.includes(k)?' selected':'')+(animate&&[m.card,m.target].includes(k)?' fresh':''))
+  }).join('')
+  return '<section class="matSeat s'+p.id+(active?' current':'')+'" data-player="'+p.id+'">'+
+   '<div class="badge"><span class="avatar">'+['☀','☾','✦','✿'][p.id]+'</span><b>'+esc(owner)+'</b><small>✦ '+p.fame+'　'+(p.count??'?')+' 手牌</small><em>'+(active?'行动中':p.asleep?'睡眠中':p.tables.length+' / 5 局')+'</em></div>'+
+   '<div class="matGames">'+(gameCards||'<span class="openSpace">◇　尚未组局</span>')+'</div></section>'
+ }
+ const can=t=>!mode&&g.prompt?.types?.includes(t)
+ area.innerHTML='<div class="matTop">'+button('history','第 '+g.round+' 回合　›')+
+  '<button class="ticker" data-a="history" aria-live="polite">'+esc(msg)+'</button>'+
+  button('switch3d',failed3D?'3D 帮助':loading3D&&!stage?'加载中…':'3D 视角')+'</div>'+
+  '<div class="matRows count'+people.length+'">'+people.map(zone).join('')+'</div>'+
+  '<div class="bank">'+button('action','✧ 社员牌　'+g.piles[0][0],'m','stock member',!can('m'))+
+  '<img src="seal.svg" alt="">'+button('action','✦ 桌游牌　'+g.piles[1][0],'g','stock',!can('g'))+'</div>'
+ area.querySelector('.matRows').scrollTop=pos
+ area.querySelectorAll('.matGames').forEach((e,i)=>{e.scrollLeft=saved[i]||0})
+ if(animate&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
+  const target=area.querySelector('.fresh')
+  if(target)target.parentElement.scrollLeft=Math.max(0,target.offsetLeft-target.parentElement.offsetLeft-8)
+  const player=area.querySelector('[data-player="'+m.who+'"] .avatar')
+  const source=area.querySelector('.bank .stock'+(m.type==='m'?'.member':':last-child'))
+  const draw=m.type==='g'||m.type==='m'
+  const from=draw?source:player,to=draw?player:target||area.querySelector('.bank')
+  const a=from.getBoundingClientRect(),b=to.getBoundingClientRect(),r=area.getBoundingClientRect()
+  const f=document.createElement('div')
+  f.className='flying'
+  f.textContent=draw?'✦':m.card?label(m.card):'✧'
+  area.append(f)
+  const at=box=>'translate('+(box.x+box.width/2-r.x-27)+'px,'+(box.y+box.height/2-r.y-18)+'px)'
+  f.animate([{transform:at(a)+' rotate(-12deg)',opacity:0},{opacity:1,offset:.16},{opacity:1,offset:.8},{transform:at(b)+' rotate(6deg)',opacity:0}],{duration:840,easing:'ease-in-out'}).onfinish=()=>f.remove()
+ }
+ announced=state.rev
+}
+
 let stage,loading3D=false,failed3D=false
 function loadScene(){
  if(stage||loading3D||failed3D)return
@@ -25,7 +82,7 @@ const button=(a,text,v='',cls='',disabled=false)=>`<button data-a="${a}" data-v=
 function toast(s){clearTimeout(timer);$('output').hidden=false;$('output').textContent=s;timer=setTimeout(()=>$('output').hidden=true,3200)}
 function show(html){inside.innerHTML=html;if(!dialog.open)dialog.showModal();dialog.scrollTop=0}
 async function call(action,data={}){
-  const res=await fetch('api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,auth,rev:state?.rev,...data})})
+  const res=await fetch('api',{signal:typeof AbortSignal.timeout==='function'?AbortSignal.timeout(action==='poll'?19500:15000):undefined,method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,auth,rev:state?.rev,...data})})
   const r=await res.json()
   if(res.status===401){localStorage.removeItem(key);auth=localStorage.getItem(key+'host');state=null;render()}
   if(!res.ok)throw Error(r.error)
@@ -47,7 +104,11 @@ async function poll(){
   if(polling)return
   polling=true
   while(state){
-    try{update(await call('poll'))}
+    try{
+      const reply=await call('poll')
+      if($('output').textContent.startsWith('连接中断'))$('output').hidden=true
+      update(reply)
+    }
     catch(e){if(!state)break;toast('连接中断，正在重连…');await new Promise(r=>setTimeout(r,2500))}
   }
   polling=false
@@ -89,7 +150,8 @@ function lobby(){
    </div></div>
    <aside><small>✦　等待好友入座　✦</small><h2>好友牌桌　<em>${names.length} / 4</em></h2>
    <div class="seats">${names.map((name,i)=>`<div class="sat"><i>${i+1}</i>${esc(name)}${!i?' · 房主':''}${i===id?'（我）':''}${i&&!id?button('kick','移出',i):''}</div>`).join('')}</div>
-   ${invitation()}
+   ${id===0&&names.length<4?button('bot','＋ 添加机器人','','botButton'):''}
+   ${names.length<4?invitation():''}
    ${!id?button('start',names.length<2?'还需一位好友':'开始游戏 →','','wide primary',names.length<2):button('leave','离开房间','','wide')}
    ${id?'<small>等待房主开始游戏</small>':''}</aside></section>`
   return
@@ -187,22 +249,29 @@ function render(){
   $('#invite').hidden=!state?.invite
   $('#stage').hidden=!state?.game
   document.body.classList.toggle('playing',!!state?.game)
-  if(state)loadScene()
-  if(!state?.game){finishDeal();scene?.reset();resetSocial();dismiss();lobby();return}
+  if(state&&!tabletop)loadScene()
+  if(!state?.game){document.body.classList.remove('onMat');finishDeal();scene?.reset();resetSocial();dismiss();lobby();return}
   const {id,game:g}=state,a=g.prompt
-  if(!scene&&stage&&!failed3D){
+  if(!tabletop&&!scene&&stage&&!failed3D){
    try{scene=stage($('#world'),C,pickWorld)}
    catch{failed3D=true}
    finishDeal()
   }
-  $('#stage').classList.toggle('flat',!scene)
-  $('#flat').hidden=!!scene
-  if(!scene)$('#flat').textContent=failed3D?'简易牌桌 · 3D 不可用':'3D 加载中 · 可以先出牌'
+  const flat=tabletop||!scene
+  $('#stage').classList.toggle('flat',flat)
+  document.body.classList.toggle('onMat',flat)
+  $('#flat').hidden=!flat
+  if(flat)tableView(g,id)
   const staged=['build','bonus'].includes(mode)?chosen.find(k=>k[0]==='g'):null
 
   $('#stage').classList.toggle('top',opts.view==='top')
-  if(motion||(inspected&&!g.hand.includes(inspected)))dismiss()
-  scene?.update(g,id,opts,motion,staged);motion=null
+  const galleryEl=$('#gallery')
+  if(!galleryEl.hidden&&motion&&flat&&!g.result&&!g.prompt?.options&&g.players[id].count!==null){
+   const {table,child}=galleryEl.dataset
+   if(g.players.some(p=>p.tables.some(t=>t.card===table)))gallery(table,child)
+   else dismiss()
+  }else if((motion&&(!flat||motion.who===id||g.prompt?.options||g.result))||(inspected&&!g.hand.includes(inspected)))dismiss()
+  if(!flat)scene.update(g,id,opts,motion,staged);motion=null
   for(const b of document.querySelectorAll('#cam [data-v]'))b.classList.toggle('selected',b.dataset.v===opts.view)
   const rows=g.players.map(p=>`<section class="area ${p.id===g.turn?'active':''}"><div class="person">
     <div><i>${p.id+1}</i><b>${esc(p.name)}${p.id===id?' · 我':''}</b> ${p.id===g.start?'✦':''}</div>
@@ -286,6 +355,14 @@ document.addEventListener('click',async e=>{
       try{await navigator.clipboard.writeText(state.invite);toast('已复制邀请链接')}
       catch{show('<h2>邀请链接</h2><input id="link" readonly value="'+esc(state.invite)+'"><p>可长按或按 Ctrl+C 复制。</p>');$('#link').select();try{if(document.execCommand('copy')){dialog.close();toast('已复制邀请链接')}}catch{}}
       break
+    case 'bot':act('bot');break
+    case 'mat':dismiss();resetSocial();scene?.reset();tabletop=true;render();break
+    case 'switch3d':
+      if(failed3D){
+       toast('当前浏览器未能启动 3D，请用系统浏览器打开。俯视桌面仍可使用。')
+       break
+      }
+      tabletop=false;dismiss();render();break
     case 'kick':act(a,{input:+v});break
     case 'again':    case 'start':case 'leave':act(a);break
     case 'rules':{
@@ -357,7 +434,7 @@ function showGameEvent(e){
  }
 }
 function receive(data){
- if(!data||!state?.game||data.seq<seq)return
+ if(tabletop||!data||!state?.game||data.seq<seq)return
  scene.peers(data.poses)
  for(const event of data.events)if(event.num>seq)showGameEvent(event)
  seq=data.seq
@@ -383,7 +460,7 @@ function targets(){
  if(!el.hidden)el.innerHTML=state.game.players.filter(p=>p.id!==state.id).map(p=>button('egg','🥚 '+esc(p.name),p.id)).join('')
 }
 setInterval(async()=>{
- if(!scene||!state?.game||posePending||document.hidden)return
+ if(tabletop||!scene||!state?.game||posePending||document.hidden)return
  const id=state.id,now=performance.now()
  const pose=opts.view==='first'&&now>lockUntil?opts.pose:[0,0,0]
  if(now<lockUntil)scene.recenter()
@@ -403,6 +480,7 @@ function gallery(k,child){
  dismiss()
  const current=child&&t.friends.includes(child)?child:k
  const el=$('#gallery')
+ el.dataset.table=k;el.dataset.child=current
  el.innerHTML=button('dismiss','×','','close')+
  '<div class="heroCard">'+detail(current)+(state.game.prompt?.types?.includes('join')?button('participate','加入本桌',k,'primary wide'):'')+'</div><div class="fan">'+[k,...t.friends].map(c=>button('focusCard',miniCard(c),k+':'+c,'smallCard '+(C[c].type||'社员')+(c===current?' selected':''))).join('')+'</div>'
  el.hidden=false
