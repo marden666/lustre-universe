@@ -13,23 +13,41 @@ if errorlevel 1 (
  exit /b 1
 )
 chcp 65001 >nul
-echo 1. Cloudflare 临时隧道
-echo 2. localhost.run 备用线路（遇到 429 时选这个，需要 OpenSSH 客户端）
-echo 只将邀请发给好友。公网开启后，选中的服务会中转游戏和牌库。
-choice /c 12 /n /m "请选择 1 或 2："
-if errorlevel 3 exit /b 1
-if errorlevel 2 goto alternate
+if not exist "server.js" (
+ echo Missing server.js. Extract the entire ZIP before running this file.
+ goto failed
+)
+"%BIN%" server.js --route-menu
+if errorlevel 1 goto failed
+:menu
+set "ROUTE="
+set /p "ROUTE=1 / 2 / Q > "
+if not defined ROUTE goto menu
+setlocal EnableDelayedExpansion
+if /i "!ROUTE!"=="Q" exit /b 0
+if "!ROUTE!"=="2" goto alternate
+if "!ROUTE!"=="1" goto primary
+endlocal
+goto menu
+:primary
+endlocal
 if not exist "tools\cloudflared.exe" (
  powershell.exe -NoProfile -File "tools\get-tunnel.ps1"
  if errorlevel 1 (
-  echo Unable to download cloudflared. Please check the connection.
-  pause
-  exit /b 1
+  echo Cloudflare download failed. Select 2 for localhost.run.
+  goto menu
  )
 )
 "%BIN%" server.js --online --open
-if errorlevel 1 pause
-exit /b
+goto stopped
 :alternate
+endlocal
 "%BIN%" server.js --alternate --open
-if errorlevel 1 pause
+:stopped
+echo Server stopped. Press any key to close.
+pause >nul
+exit /b
+:failed
+echo Startup failed. Check the message above.
+pause
+exit /b 1

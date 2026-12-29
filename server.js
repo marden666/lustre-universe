@@ -261,6 +261,15 @@ export function createHub(){
 }
 
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
+  if(process.argv.includes('--route-menu')){
+    console.log('辉光宇宙 · 公网开桌')
+    console.log('1  Cloudflare 临时隧道')
+    console.log('2  localhost.run 备用线路（遇到 429 时选这个，需要 OpenSSH 客户端）')
+    console.log('Q  退出')
+    console.log('公网开启后，选中的服务会中转游戏和牌库。只将邀请发给好友。')
+    console.log('请输入线路编号后按回车确认。')
+    process.exit(0)
+  }
   const room=createHub(),alternate=process.argv.includes('--alternate'),online=alternate||process.argv.includes('--online')
   const lan=process.argv.includes('--lan')&&!online
   const addrs=Object.entries(networkInterfaces()).flatMap(([name,ips])=>ips.map(ip=>({...ip,name})))

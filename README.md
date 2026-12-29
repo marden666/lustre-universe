@@ -4,11 +4,11 @@
 
 ## 手机横屏联机版
 
-**[下载 v1.0.0 联机包（Windows 房主用，ZIP）](https://github.com/marden666/lustre-universe/releases/download/v1.0.0/lustre-universe-mobile-v1.0.0.zip)**　·　[版本说明](https://github.com/marden666/lustre-universe/releases/tag/v1.0.0)
+**[下载 v1.0.1 联机包（Windows 房主用，ZIP）](https://github.com/marden666/lustre-universe/releases/download/v1.0.1/lustre-universe-mobile-v1.0.1.zip)**　·　[版本说明](https://github.com/marden666/lustre-universe/releases/tag/v1.0.1)
 
 **手机玩家**　无需安装 APK。用手机浏览器打开房主分享的链接或扫描邀请二维码，输入昵称入座，横放手机即可游玩。只有房间码时，请先打开房主分享的大厅地址。
 
-**开桌房主**　下载上面的 ZIP 并完整解压，进入 `lustre-universe` 文件夹。同一 Wi-Fi 双击「局域网开桌.cmd」，异地双击「公网开桌.cmd」。如果 Cloudflare 提示 429，可以选 2 尝试备用线路。开局期间保持电脑和服务窗口运行。
+**开桌房主**　下载上面的 ZIP 并完整解压，进入 `lustre-universe` 文件夹。同一 Wi-Fi 双击「局域网开桌.cmd」，异地双击「公网开桌.cmd」。输入 1 或 2 后按回车确认。遇到 429 可选 2 换到备用线路。旧版窗口若闪退，请重新下载并完整解压 v1.0.1。开局期间保持电脑和服务窗口运行。
 
 ## 第一次开桌
 
