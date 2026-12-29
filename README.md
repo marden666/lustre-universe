@@ -2,9 +2,17 @@
 
 2–4 人的浏览器 3D 桌游，每局约 15–25 分钟。用 70 张社员牌和 67 张桌游牌招募社员、组局、参与其他人的桌游，争取声望和五局胜利。
 
+## 手机横屏联机版
+
+**[下载 v1.0.0 联机包（Windows 房主用，ZIP）](https://github.com/marden666/lustre-universe/releases/download/v1.0.0/lustre-universe-mobile-v1.0.0.zip)**　·　[版本说明](https://github.com/marden666/lustre-universe/releases/tag/v1.0.0)
+
+**手机玩家**　无需安装 APK。用手机浏览器打开房主分享的链接或扫描邀请二维码，输入昵称入座，横放手机即可游玩。只有房间码时，请先打开房主分享的大厅地址。
+
+**开桌房主**　下载上面的 ZIP 并完整解压，进入 `lustre-universe` 文件夹。同一 Wi-Fi 双击「局域网开桌.cmd」，异地双击「公网开桌.cmd」。如果 Cloudflare 提示 429，可以选 2 尝试备用线路。开局期间保持电脑和服务窗口运行。
+
 ## 第一次开桌
 
-房主电脑安装 [Node.js 24 LTS](https://nodejs.org/zh-cn/download)，下载并解压本仓库。选择下面一种方式开服。其他玩家只需打开邀请链接，可使用支持 WebGL 的手机或电脑浏览器。
+房主电脑安装 [Node.js 24 LTS](https://nodejs.org/zh-cn/download)，下载并解压联机包。选择下面一种方式开服。其他玩家只需打开邀请链接，可使用支持 WebGL 的手机或电脑浏览器。
 
 | 场景 | Windows 双击 | 命令行 |
 | --- | --- | --- |
