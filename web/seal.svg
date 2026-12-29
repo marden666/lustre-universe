@@ -1,0 +1,29 @@
+<svg viewBox="0 0 400 400" xmlns="http://www.w3.org/2000/svg">
+<defs>
+ <linearGradient id="sun" x2=".4" y2="1"><stop stop-color="#f9bd55"/><stop offset="1" stop-color="#c97821"/></linearGradient>
+ <path id="star" d="M0-16Q1-2 12 0Q1 1 0 16Q-1 1-12 0Q-1-2 0-16" fill="#e6a239"/>
+ <g id="rays" stroke="#d89637"><path d="M0-171V-151M-8-166l1 10M8-166l-1 10M16-164l-1 7M-16-164l1 7"/></g>
+ <g id="quarter"><use href="#rays"/><use href="#rays" transform="rotate(15)"/><use href="#rays" transform="rotate(30)"/><use href="#rays" transform="rotate(45)"/><use href="#rays" transform="rotate(60)"/><use href="#rays" transform="rotate(75)"/></g>
+</defs>
+<g transform="translate(200 200)">
+<g opacity=".63" fill="none" stroke="#db9b38"><circle r="145"/><circle r="176" stroke-dasharray="1 5"/><circle r="140" stroke-dasharray="63 7 2 7"/><use href="#quarter"/><use href="#quarter" transform="rotate(90)"/><use href="#quarter" transform="rotate(180)"/><use href="#quarter" transform="rotate(270)"/></g>
+<g transform="rotate(11)">
+<path fill="#71421d" d="M-104-98L107-81 89 110-110 88Z"/>
+<path fill="#ae5c1c" d="M-104-98L-61 63-110 88Z"/>
+<path fill="#96501b" d="M-61 63L89 110-110 88Z"/>
+<path fill="url(#sun)" d="M-104-98L107-81-61 63Z"/>
+<path fill="#e79b30" d="M-61 63L107-81 89 110Z"/>
+<g fill="none" stroke="#ffebac" stroke-width="3.3" stroke-linejoin="round">
+<path d="M-103-98L-61 63 107-81M-61 63L89 110M-104-98L89 110M-96-65L-13-63 20-89M-87-42L-42-82 41-86M-80-19L-29-64M-75 7L-31-30M-38 70L101-47M-25 74L63 2 99 1M10 85L66 36 96 42M25 90L52 68 68 103"/>
+<path d="M-63-57Q-34-99-1-54Q-29-11-63-57ZM-54-57Q-32-82-11-55Q-32-30-54-57Z"/>
+<path d="M-45-31L-69-7M-19-35L-15-15M-7-44L12-36M-26-29L-33-5M-98-38L-102 70-72 56M-70 75L5 89"/>
+</g>
+<g fill="#ffedb4">
+<circle cx="-32" cy="-56" r="9"/>
+<path d="M21-56Q17-79 42-83Q29-65 48-50Q25-44 21-56M-66 24Q-61-1-39-3L-43 9-32 10-59 40ZM63-12L74-34 81-26 95-37 92-14ZM58 55Q86 47 86 85Q63 75 58 55M-95-1Q-80 23-94 45Q-100 31-95-1"/>
+<ellipse cx="7" cy="15" rx="8" ry="14" transform="rotate(43 7 15)"/><ellipse cx="44" cy="24" rx="7" ry="12" transform="rotate(37 44 24)"/>
+<path d="M-2 40L1 52 14 54 2 58 0 70-4 58-16 55-5 52ZM-63 80L-40 80-30 88Z"/>
+</g></g>
+<use href="#star" x="-138" y="-86"/><use href="#star" x="139" y="86"/><use href="#star" x="103" y="-136"/><use href="#star" x="-105" y="142"/>
+<use href="#star" x="-185" y="40"/><use href="#star" x="179" y="-40"/>
+</g></svg>

@@ -1,0 +1,13 @@
+{
+  "name": "lustre-universe",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node server.js",
+    "online": "node server.js --online",
+    "lan": "node server.js --lan"
+  },
+  "engines": {
+    "node": ">=22.12"
+  }
+}
