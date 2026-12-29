@@ -1,14 +1,33 @@
-import {networkInterfaces} from 'node:os'
+import {gzipSync} from 'node:zlib'
+import {networkInterfaces,tmpdir} from 'node:os'
 import {Social} from './web/social.js'
 import http from 'node:http'
 import {randomBytes,createHash} from 'node:crypto'
-import {readFileSync,existsSync} from 'node:fs'
+import {readFileSync,existsSync,writeFileSync,unlinkSync} from 'node:fs'
 import {spawn} from 'node:child_process'
 import {fileURLToPath,pathToFileURL} from 'node:url'
 import {Game} from './game.js'
 const token=()=>randomBytes(20).toString('hex')
 const mime={png:'image/png','html':'text/html','js':'text/javascript','css':'text/css','svg':'image/svg+xml','json':'application/json'}
 const assets=['social.js','props.js','touch.css','board.css','three.module.min.js','meshes.json','back.png','scene.js','qrcode.js','lobby.css','index.html','ui.js','style.css','seal.svg','cards.json']
+// Only immutable game resources are shared between rooms. API responses stay private.
+const resources=new Map()
+function asset(req,res,file){
+ let entry=resources.get(file)
+ if(!entry){
+  const src=file==='cards.json'?'data/':'web/'
+  const data=readFileSync(new URL('./'+src+file,import.meta.url))
+  const type=mime[file.split('.').at(-1)]
+  entry={data,type,gzip:type!=='image/png'&&data.length>1000?gzipSync(data):null}
+  resources.set(file,entry)
+ }
+ const zipped=entry.gzip&&/\bgzip\b/.test(req.headers['accept-encoding']||'')
+ const bytes=zipped?entry.gzip:entry.data
+ if(zipped)res.setHeader('Content-Encoding','gzip')
+ res.setHeader('Vary','Accept-Encoding')
+ res.writeHead(200,{'Content-Type':entry.type+'; charset=utf-8','Content-Length':bytes.length})
+ res.end(bytes)
+}
 export function createRoom(code=""){
   const host=token(),key=token(),path='/'+key+'/'
   let motion=null,invite='',version=0,game=null
@@ -27,10 +46,7 @@ export function createRoom(code=""){
       if(!url.startsWith(path))return send({error:'无效的邀请链接'},404)
       const file=url.slice(path.length)||'index.html'
       if(req.method==='GET'&&assets.includes(file)){
-        const src=file==='cards.json'?'data/':'web/'
-        const data=readFileSync(new URL('./'+src+file,import.meta.url))
-        res.writeHead(200,{'Content-Type':mime[file.split('.').at(-1)]+'; charset=utf-8'})
-        return res.end(data)
+        return asset(req,res,file)
       }
       if(req.method!=='POST'||file!=='api'||req.headers['content-type']!=='application/json')return send({},404)
       let body=''
@@ -81,31 +97,127 @@ export function createRoom(code=""){
       send({error:e.message},400)
     }
   })
-  return {server,host,path,setInvite(url){invite=url+path;sync()}}
+  return {server,host,path,setInvite(url){invite=url?url+path:'';sync()}}
+}
+// Anonymous alternate tunnel. Verify the host key published at localhost.run/docs/security.
+export function openAlternate(port){
+  const known=tmpdir()+'/lustre-'+token()+'.hosts'
+  writeFileSync(known,'localhost.run ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAILVqOuSMnyeGDVO1lG6EaG5In/dXABCchhmHKkuRU2s9\n',{flag:'wx',mode:0o600})
+  const options=['BatchMode=yes','IdentitiesOnly=yes','IdentityFile=none','IdentityAgent=none','PubkeyAuthentication=no','PasswordAuthentication=no','ForwardAgent=no','StrictHostKeyChecking=yes','GlobalKnownHostsFile=none','UserKnownHostsFile="'+known.replaceAll('\\','/')+'"','HostKeyAlgorithms=ssh-ed25519','ExitOnForwardFailure=yes','ServerAliveInterval=15','ServerAliveCountMax=3','ConnectTimeout=12']
+  const child=spawn('ssh',['-T','-F','none',...options.flatMap(o=>['-o',o]),'-R','80:127.0.0.1:'+port,'nokey@localhost.run','--','--output','json'],{windowsHide:true,stdio:['ignore','pipe','pipe']})
+  function cleanup(){try{unlinkSync(known)}catch{}}
+  const stop=()=>{child.kill();cleanup()}
+  child.once('close',()=>{process.off('exit',stop);cleanup()})
+  process.once('exit',stop)
+  return child
 }
 export const hash='6957105acaf646bd45a85f651057bde93738a7124dc41d6324f8abfe530a7264'
-export function tunnel(origin,ready,closed){
+export function tunnel(origin,ready,closed,alternate=false){
   const bin=fileURLToPath(new URL('./tools/cloudflared.exe',import.meta.url))
-  if(!existsSync(bin)||createHash('sha256').update(readFileSync(bin)).digest('hex')!==hash)
-    throw Error('缺少已校验的 cloudflared，请运行联机工具安装脚本')
-  const proc=spawn(bin,['tunnel','--no-autoupdate','--protocol','http2','--url',origin],{windowsHide:true})
-  const read=data=>{
-    const text=String(data)
-    const url=text.match(/https:\/\/[a-z0-9-]+\.trycloudflare\.com/i)?.[0]
-    if(url)ready(url)
-    if(/ERR|error|failed|429/i.test(text))console.error(text.trim())
+  if(!alternate&&(!existsSync(bin)||createHash('sha256').update(readFileSync(bin)).digest('hex')!==hash))
+    throw Error('缺少已校验的 cloudflared，请从公网开桌脚本选择 1 安装')
+  const proc=alternate?openAlternate(new URL(origin).port):spawn(bin,['tunnel','--no-autoupdate','--protocol','http2','--url',origin],{windowsHide:true})
+  let reason='',buf=''
+  if(alternate){
+    proc.stdout.on('data',chunk=>{
+      buf+=chunk
+      while(buf.includes('\n')){
+        const line=buf.slice(0,buf.indexOf('\n'))
+        buf=buf.slice(line.length+1)
+        const address=alternateUrl(line)
+        if(address)ready(address)
+      }
+      if(buf.length>65536)buf=''
+    })
+    proc.stderr.on('data',data=>{
+      if(/host key verification failed/i.test(String(data)))reason='备用线路主机身份校验失败，已停止连接'
+    })
+  }else{
+    const read=data=>{
+      const text=String(data)
+      const url=text.match(/https:\/\/[a-z0-9-]+\.trycloudflare\.com\b/i)?.[0]
+      if(url)ready(url)
+      if(/\b429\b/.test(text))reason='Cloudflare 429 · 临时网址申请被限流，尚未生成可用邀请'
+    }
+    proc.stdout.on('data',read);proc.stderr.on('data',read)
   }
-  proc.stdout.on('data',read);proc.stderr.on('data',read)
-  proc.on('error',e=>console.error(e.message));proc.on('exit',closed)
-  process.on('exit',()=>proc.kill())
+  const stop=()=>proc.kill()
+  process.once('exit',stop)
+  proc.on('error',e=>{reason=e.code==='ENOENT'?'未找到联机组件，请检查 OpenSSH 客户端或 cloudflared':'无法启动联机组件'})
+  proc.once('close',()=>{process.off('exit',stop);closed(reason||'公网线路已关闭')})
   return proc
+}
+
+export function alternateUrl(line){
+  try{
+    const data=JSON.parse(line).data
+    if(!data||data.port==null||typeof data.address!=='string')return
+    const address=data.address.trim().toLowerCase().replace(/^https?:\/\//,'').replace(/(:80)?\/?$/,'')
+    if(/^[a-z0-9-]+\.(?:app\.)?lhr\.life$/.test(address))return 'https://'+address
+  }catch{}
+}
+
+// An HTTPS landing page alone does not prove the tunnel reaches this server.
+export async function checkRoute(url,nonce){
+  try{
+    const r=await fetch(url+'/check/'+nonce,{signal:AbortSignal.timeout(5500),redirect:'error'})
+    if(!r.ok||r.headers.get('content-type')!=='text/plain')return false
+    return await r.text()===nonce
+  }catch{return false}
+}
+function connect(room,origin,open,alternate){
+ let active=false,opened=false
+ function tryRoute(alt){
+  if(active)return
+  active=true
+  console.log('正在申请临时网址 · '+(alt?'localhost.run':'Cloudflare')+'，验证通过后显示邀请链接')
+  let proc,current='',timeout
+  const fail=why=>{
+    active=false;current='';clearTimeout(timeout);room.setInvite('')
+    console.error(why+'。本机牌桌保留。输入 1 重试 Cloudflare，输入 2 使用 localhost.run，回车确认，Ctrl+C 退出。')
+  }
+  const verify=async url=>{
+    if(current===url)return
+    current=url
+    room.setInvite('')
+    clearTimeout(timeout)
+    timeout=setTimeout(()=>{console.error('公网地址未能回传测试码，请检查网络或换线路');proc.kill()},32000)
+    for(let attempt=0;attempt<4;attempt++){
+      await new Promise(r=>setTimeout(r,1400))
+      if(current!==url)return
+      const ok=await checkRoute(url,room.nonce)
+      if(current!==url)return
+      if(ok){
+        clearTimeout(timeout)
+        room.setInvite(url)
+        console.log('本机公网回传通过 · 好友大厅\n'+url+'/')
+        if(!opened){open();opened=true}
+        return
+      }
+    }
+    console.error('网址未通过回传验证，不生成邀请')
+    proc.kill()
+  }
+  try{
+    proc=tunnel(origin,verify,fail,alt)
+    timeout=setTimeout(()=>{console.error('申请网址超时');proc.kill()},45000)
+  }catch(e){fail(e.message)}
+ }
+ process.stdin.setEncoding('utf8')
+ process.stdin.on('data',s=>{if(!active&&/^[12]$/.test(s.trim()))tryRoute(s.trim()==='2')})
+ tryRoute(alternate)
 }
 // Each running server can host multiple tables. Room codes are shared only by invitation.
 export function createHub(){
+ const nonce=token()
  const rooms=new Map(),codes=new Map(),limits=new Map()
  let origin=''
  const server=http.createServer((req,res)=>{
   const path=req.url.split('?')[0]
+  if(req.method==='GET'&&path==='/check/'+nonce){
+   res.writeHead(200,{'Content-Type':'text/plain','Cache-Control':'no-store'})
+   return res.end(nonce)
+  }
   const prefix='/'+path.split('/')[1]+'/'
   const room=rooms.get(prefix)
   if(room){
@@ -118,8 +230,7 @@ export function createHub(){
   const fail=(code,message)=>{res.writeHead(code,{'Content-Type':'text/plain; charset=utf-8'});res.end(message)}
   if(req.method==='GET'&&['/','/home.js','/style.css','/seal.svg','/lobby.css'].includes(path)){
    const file=path==='/'?'home.html':path.slice(1)
-   res.writeHead(200,{'Content-Type':mime[file.split('.').at(-1)]+'; charset=utf-8'})
-   return res.end(readFileSync(new URL('./web/'+file,import.meta.url)))
+   return asset(req,res,file)
   }
   if(req.method!=='POST'||req.headers['content-type']!=='application/json')return fail(404,'房间不存在或已关闭')
   const client=req.socket.remoteAddress
@@ -146,11 +257,11 @@ export function createHub(){
   for(const [ip,item] of limits)if(Date.now()-item.at>60000)limits.delete(ip)
  },60000)
  cleanup.unref();server.on('close',()=>clearInterval(cleanup))
- return {server,setInvite(url){origin=url;for(const room of rooms.values())room.setInvite(url)}}
+ return {server,nonce,setInvite(url){origin=url;for(const room of rooms.values())room.setInvite(url)}}
 }
 
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
-  const room=createHub(),online=process.argv.includes('--online')
+  const room=createHub(),alternate=process.argv.includes('--alternate'),online=alternate||process.argv.includes('--online')
   const lan=process.argv.includes('--lan')&&!online
   const addrs=Object.entries(networkInterfaces()).flatMap(([name,ips])=>ips.map(ip=>({...ip,name})))
     .filter(ip=>ip.family==='IPv4'&&!ip.internal&&/^(10\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.)/.test(ip.address))
@@ -162,12 +273,8 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
     const origin='http://'+addr+':'+room.server.address().port
     const open=()=>{if(process.argv.includes('--open')&&process.platform==='win32')spawn('rundll32.exe',['url.dll,FileProtocolHandler',origin+'/'],{windowsHide:true})}
     console.log('辉光宇宙 · 打开大厅进入游戏\n'+origin+'/')
-    if(online){
-      console.log('正在连接 Cloudflare，请等待临时邀请网址……')
-      tunnel(origin,url=>{room.setInvite(url);console.log('好友大厅\n'+url+'/');open()},()=>{
-        console.error('公网连接已关闭，若出现 429 请稍后再试，或使用局域网开桌。');process.exit(1)
-      })
-    }else{room.setInvite(origin);open()}
+    if(online)connect(room,origin,open,alternate)
+    else{room.setInvite(origin);open()}
     console.log('请保持此窗口开启。按 Ctrl+C 关服，所有对局数据随之清空。')
   })
 }

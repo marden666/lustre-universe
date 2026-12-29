@@ -25,7 +25,25 @@ function model(name,parent,color){
  parent.add(group);return group
 }
 const smooth=x=>x*x*(3-2*x),clamp=x=>Math.max(0,Math.min(1,x))
-const back=new T.TextureLoader().load('back.png');back.colorSpace=T.SRGBColorSpace
+// The club seal is already on the page. Avoid another large texture transfer on phones and tunnels.
+function cardBack(){
+ if(location.protocol!=='https:'&&!matchMedia('(pointer:coarse)').matches)return new T.TextureLoader().load('back.png')
+ const el=document.createElement('canvas');el.width=256;el.height=368
+ const x=el.getContext('2d'),stamp=document.querySelector('.brand img')
+ const gold=x.createLinearGradient(0,0,245,360)
+ gold.addColorStop(0,'#efad46');gold.addColorStop(.5,'#b86318');gold.addColorStop(1,'#edaa3f')
+ x.fillStyle=gold;x.fillRect(0,0,256,368)
+ x.strokeStyle='#ffe8ae';x.lineWidth=3
+ x.strokeRect(8,8,240,352);x.strokeRect(14,14,228,340)
+ x.fillStyle='#fff0bf';x.beginPath();x.arc(128,184,100,0,2*pi);x.fill()
+ x.textAlign='center';x.font='32px serif'
+ for(const y of [58,330])x.fillText('✧  ✦  ✧',128,y)
+ const texture=new T.CanvasTexture(el)
+ const apply=()=>{if(stamp.naturalWidth){x.drawImage(stamp,32,88,192,192);texture.needsUpdate=true}}
+ if(stamp.complete)apply();else stamp.addEventListener('load',apply,{once:true})
+ return texture
+}
+const back=cardBack();back.colorSpace=T.SRGBColorSpace
 const faceMat=new T.MeshBasicMaterial({map:back})
 const box=new T.BoxGeometry(.47,.018,.68),edge=mat('#ffefcb')
 const faces={}
@@ -51,12 +69,13 @@ function link(group,a,b){
 }
 export function stage(canvas,C,onPick){
  const r=new T.WebGLRenderer({canvas,antialias:true,alpha:false})
- r.setPixelRatio(Math.min(devicePixelRatio,1.65));r.shadowMap.enabled=true;r.shadowMap.type=T.PCFSoftShadowMap
+ const mobile=matchMedia('(pointer:coarse)').matches
+ r.setPixelRatio(Math.min(devicePixelRatio,mobile?1.35:1.65));r.shadowMap.enabled=true;r.shadowMap.type=T.PCFSoftShadowMap
  const world=new T.Scene(),camera=new T.PerspectiveCamera(40,1,.035,80)
  world.background=new T.Color('#e4b683')
  world.add(new T.HemisphereLight(0xfff6e2,0xffc8ac,1.95))
  const sun=new T.DirectionalLight(0xffeed0,2.3)
- sun.position.set(-4,9,4);sun.castShadow=true;sun.shadow.mapSize.set(1536,1536)
+ sun.position.set(-4,9,4);sun.castShadow=true;sun.shadow.mapSize.setScalar(mobile?768:1536)
  Object.assign(sun.shadow.camera,{left:-6,right:6,top:6,bottom:-6});sun.shadow.normalBias=.016
  world.add(sun);model('desk',world).scale.set(1.28,1,1.28)
  const extras=props(world)
@@ -159,7 +178,7 @@ export function stage(canvas,C,onPick){
    const i=p.id
    for(let j=0;j<Math.min(10,p.count??3);j++){
     const o=card(i===idx?state.hand[j]:null,seat(i,(j-(Math.min(10,p.count??3)-1)/2)*opts.spread,opts.handY+Math.cos(j)*.012,radius-.59+j*.021),i,i!==idx)
-    o.userData.rack=true;o.rotation.x=1.22;o.rotateY((j-2)*.06)
+    o.userData.rack=true;o.userData.owner=i;o.userData.slot=j;o.rotation.x=1.22;o.rotateY((j-2)*.06)
    }
    p.tables.forEach((t,j)=>{
     for(const [h,k] of t.friends.entries()){
@@ -170,6 +189,45 @@ export function stage(canvas,C,onPick){
    })
   }
   if(preview)card(preview,place(idx,state.players[idx].tables.length),idx,true)
+ }
+ // One staggered wave per starting card. Only this viewer's cards have faces.
+ const flights=new T.Group()
+ world.add(flights)
+ let dealing=null
+ function stopDeal(){
+  flights.clear();dealing=null
+ }
+ function deal(start,step,duration){
+  stopDeal()
+  dealing={start,step,duration}
+  for(const p of state.players){
+   for(let j=0;j<5;j++){
+    const i=p.id,slot=staticCards.children.find(o=>o.userData.owner===i&&o.userData.slot===j)
+    if(!slot)continue
+    const a=pile(j<2?'g':'m',18),obj=card(i===idx?state.hand[j]:null,a,i,true,flights)
+    obj.userData={slot,i,a,delay:j*step+((i-state.start+state.players.length)%state.players.length)*65}
+   }
+  }
+ }
+ function dealFrame(now){
+  const reaches=[]
+  if(!dealing)return reaches
+  const {start,duration}=dealing
+  for(const o of flights.children){
+   const {slot,i,a,delay}=o.userData,t=(now-start-delay)/duration
+   o.visible=t>=0&&t<1
+   slot.userData.arriving=t<1
+   if(!o.visible)continue
+   if(!o.userData.sounded&&i===idx){paper();o.userData.sounded=true}
+   const f=smooth(t),arc=Math.sin(pi*t)
+   o.position.lerpVectors(a,slot.position,f)
+   o.position.y+=arc*.54
+   o.position.addScaledVector(seat(i,1,0,0),-.17*arc)
+   o.rotation.set(1.22*f-.18*arc,i*pi/2+.19*arc,pi-(i===idx?pi*smooth(clamp((t-.26)/.64)):0)+.12*arc,'YXZ')
+   const target=o.position.clone().applyAxisAngle(up,-i*pi/2).add(V(.19,.09,.12-radius))
+   reaches[i]=V(.71,.16,-.72).lerp(target,smooth(clamp(t*5))*smooth(clamp((1-t)*5)))
+  }
+  return reaches
  }
  function enqueue(i,k,a,b,flip=false,down=false,fromDeck=false){
   queue.push({i,k,a,b,flip,down,fromDeck})
@@ -264,11 +322,12 @@ export function stage(canvas,C,onPick){
    hand.lerp(V(.71,.16,-.72),1-smooth(clamp(t/.21))*smooth(clamp((1-t)/.24)))
    if(t>=1){if(fromDeck)motion.remove(o);current=null;hand=null;if(!queue.length){motion.clear();viewSeat=idx;rebuild()}}
   }
+  const dealingHands=dealFrame(now)
   const first=opts.view==='first'
   if(first)controls(dt)
   sun.intensity=opts.light
   world.background.set(first?'#e4b683':'#253234')
-  for(const o of staticCards.children)if(o.userData.rack)o.visible=first&&!o.userData.played&&!(picked&&picked===o.userData.key)
+  for(const o of staticCards.children)if(o.userData.rack)o.visible=first&&!(dealing&&o.userData.arriving)&&!o.userData.played&&!(picked&&picked===o.userData.key)
   held.visible=first
   if(held.children.length&&!current){
    inspectT=clamp(inspectT+dt*opts.speed*2.1)
@@ -283,7 +342,7 @@ export function stage(canvas,C,onPick){
   people.forEach(({root,body,head,neck,shift,arms,size},i)=>{
    root.visible=first&&i<state.players.length
    if(!first)return
-   let reach=(current?current.i===i:i===viewSeat)&&hand
+   let reach=dealingHands[i]||((current?current.i===i:i===viewSeat)&&hand)
    const action=gestures[i]
    if(action){
     const local=action.pos.clone().applyAxisAngle(up,-i*pi/2);local.z-=radius
@@ -396,10 +455,10 @@ const cam=first?camera:over
  }
  canvas.onwheel=e=>{e.preventDefault();zoom(Math.exp(-e.deltaY*.0014),e.clientX,e.clientY)}
  requestAnimationFrame(tick)
- return {update,inspect,home,peers(v){peers=v},event(e){extras.event(e)},key(k,on){if(on)keys.add(k);else keys.delete(k)},
+ return {update,inspect,home,deal,stopDeal,peers(v){peers=v},event(e){extras.event(e)},key(k,on){if(on)keys.add(k);else keys.delete(k)},
   recenter(){home();eyeOffset.set(0,0,0);inspect(null)},
   zoom(f){const b=canvas.getBoundingClientRect();zoom(f,b.left+b.width/2,b.top+b.height/2)},
 
-  reset(){extras.reset();paused=false;inspect(null);eyeOffset.set(0,0,0);keys.clear();angle=look=0;center.set(0,0,0);motion.clear();current=null;queue=[];lastPreview='';state=null},
+  reset(){stopDeal();extras.reset();paused=false;inspect(null);eyeOffset.set(0,0,0);keys.clear();angle=look=0;center.set(0,0,0);motion.clear();current=null;queue=[];lastPreview='';state=null},
   get angle(){return angle},set angle(v){angle=v}}
 }

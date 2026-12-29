@@ -1,4 +1,12 @@
-import {stage} from './scene.js'
+let stage,loading3D=false,failed3D=false
+function loadScene(){
+ if(stage||loading3D||failed3D)return
+ loading3D=true
+ import('./scene.js').then(m=>{
+  stage=m.stage
+  if(state?.game&&$('#deal').hidden)render()
+ },()=>{failed3D=true;if(state?.game&&$('#deal').hidden)render()})
+}
 const hats=['cap','beanie','bun','phones']
 const settings=()=>({actors:['#e8663c','#368ac1','#efac27','#8271bf'].map((color,i)=>({color,size:1,hat:hats[i]})),view:'first',zoom:1,gap:.089,speed:1.08,eye:1.58,walk:1.45,width:.19,spring:9,arc:.42,tilt:.17,volume:.24,bounce:.032,spread:.115,handY:.38,light:2.3,elbow:.59,pitch:.62,pose:[0,0,0]})
 let scene,motion,opts=settings()
@@ -27,9 +35,13 @@ function update(r){
   if(r.left){localStorage.removeItem(key);location.assign('/');return}
   if(r.auth){localStorage.setItem(key,r.auth);auth=r.auth}
   if(state&&r.rev<=state.rev)return
+  const opening=state&&!state.game&&r.game&&!r.motion&&r.game.hand.length===5
+  if(state&&state.invite!==r.invite&&dialog.open&&dialog.querySelector('.ticket,#link'))dialog.close()
+  finishDeal()
   motion=state?.game?r.motion:null;state=r;mode='';chosen=[];values=[]
   if(state.game?.players[state.id].count===null||state.game?.prompt?.options||state.game?.result)dialog.close()
   render()
+  if(opening)startDeal()
 }
 async function poll(){
   if(polling)return
@@ -59,7 +71,7 @@ function detail(k){
 }
 function invitation(){
  const {invite,code}=state
- if(!invite)return '<p>正在连接房间…</p>'
+ if(!invite)return '<p>邀请暂不可用。请房主检查开桌窗口，等待公网验证或切换线路。</p>'
  const local=invite.startsWith('http://127.')
  const qr=qrcode(0,'M')
  qr.addData(invite);qr.make()
@@ -109,7 +121,7 @@ function handcard(k){
   return button(mode?'choose':'info',`${tag(k)}<strong>${c.name||c.title}</strong>${c.title&&c.name?'<b>'+c.title+'</b>':''}<span>${c.text}</span>`,k,'card '+(c.type||'社员')+(chosenNow?' selected':''))
 }
 function work(g,a){
-  if(!a)return `<div class="waiting">等待 <b>${esc(g.players[g.wait].name)}</b> 操作</div>`
+  if(!a)return actionBar(g,null)
   if(a.options){
     const many=a.max>1
     let choices=a.options.map(({label,card},i)=>button('value',card?miniCard(card)+'<span>'+C[card].text+'</span>':esc(label),i,(card?'smallCard '+(C[card].type||'社员')+' ':'')+(values.includes(i)?'selected':''))).join('')
@@ -125,27 +137,72 @@ function work(g,a){
     else {text=card?label(card)+' · 已选 '+ms.length+' / '+a.needs[card]+' 名社员':'选择手中的桌游牌和社员牌';ok=card&&ms.length===a.needs[card]}
     return `${mode==='use'?'':slots(g,a)}<div class="actions"><b>${text}</b>${button('cancel','取消')}${button('submit','确认'+titles[mode],'','primary',!ok)}</div>`
   }
-  return `<div class="actions"><b>${a.only?'追加行动':'轮到你了'}</b>${Object.keys(titles).filter(t=>t!=='bonus'||a.types.includes(t)).map(t=>button('action',titles[t],t,t==='build'?'primary':'',!a.types.includes(t))).join('')}</div>`
+  return actionBar(g,a)
+}
+function actionBar(g,a){
+ const status=a?(a.only?'追加行动':'轮到你了'):'等待 '+esc(g.players[g.wait]?.name||'其他玩家')
+ const buttons=Object.keys(titles).filter(t=>t!=='bonus'||a?.types.includes(t))
+ return '<div class="actions regular"><b>'+status+'</b>'+buttons.map(t=>button('action',titles[t],t,t==='build'?'primary':'',!a?.types.includes(t))).join('')+'</div>'
+}
+let dealTimer
+function finishDeal(){
+ clearTimeout(dealTimer)
+ scene?.stopDeal()
+ $('#deal').hidden=true
+ document.body.classList.remove('dealing')
+ document.querySelectorAll('.arriving').forEach(el=>el.classList.remove('arriving'))
+}
+function startDeal(){
+ if(matchMedia('(prefers-reduced-motion: reduce)').matches)return
+ const step=410,duration=395,start=performance.now()+100
+ const offset=((state.id-state.game.start+state.names.length)%state.names.length)*65
+ document.body.classList.add('dealing')
+ $('#deal').hidden=false
+ scene?.deal(start,step,duration)
+ const cards=[...document.querySelectorAll('.hand .card')]
+ cards.forEach(el=>el.classList.add('arriving'))
+ let n=0
+ function next(){
+  $('#deal span').textContent='发牌中　'+n+' / 5'
+  dealTimer=setTimeout(()=>{
+   const el=cards[n++]
+   el.classList.remove('arriving')
+   el.animate([{opacity:0,transform:'perspective(420px) translateY(-22px) rotateY(85deg)'},{opacity:1,transform:'perspective(420px) translateY(-2px) rotateY(-5deg)',offset:.78},{transform:'none'}],{duration:250})
+   if(n<cards.length)next()
+   else{ $('#deal span').textContent='起手牌　5 / 5';dealTimer=setTimeout(()=>{finishDeal();if(!scene)render()},300) }
+  },Math.max(0,start+offset+n*step+duration-65-performance.now()))
+ }
+ next()
+}
+function pickWorld({key,deck,child}){
+ finishDeal()
+ if(deck&&state.game.prompt?.types?.includes(deck))move({type:deck})
+ if(key){
+  if(state.game.hand.includes(key)){if(mode)choose(key);else inspect(key)}
+  else if(mode==='join')choose(key)
+  else gallery(key,child)
+ }
 }
 function render(){
   $('#invite').hidden=!state?.invite
   $('#stage').hidden=!state?.game
   document.body.classList.toggle('playing',!!state?.game)
-  if(!state?.game){scene?.reset();resetSocial();dismiss();lobby();return}
+  if(state)loadScene()
+  if(!state?.game){finishDeal();scene?.reset();resetSocial();dismiss();lobby();return}
   const {id,game:g}=state,a=g.prompt
-  if(!scene)scene=stage($('#world'),C,({key,deck,child})=>{
-    if(deck&&state.game.prompt?.types?.includes(deck))move({type:deck})
-    if(key){
-     if(state.game.hand.includes(key)){if(mode)choose(key);else inspect(key)}
-     else if(mode==='join')choose(key)
-     else gallery(key,child)
-    }
-  })
+  if(!scene&&stage&&!failed3D){
+   try{scene=stage($('#world'),C,pickWorld)}
+   catch{failed3D=true}
+   finishDeal()
+  }
+  $('#stage').classList.toggle('flat',!scene)
+  $('#flat').hidden=!!scene
+  if(!scene)$('#flat').textContent=failed3D?'简易牌桌 · 3D 不可用':'3D 加载中 · 可以先出牌'
   const staged=['build','bonus'].includes(mode)?chosen.find(k=>k[0]==='g'):null
 
   $('#stage').classList.toggle('top',opts.view==='top')
   if(motion||(inspected&&!g.hand.includes(inspected)))dismiss()
-  scene.update(g,id,opts,motion,staged);motion=null
+  scene?.update(g,id,opts,motion,staged);motion=null
   for(const b of document.querySelectorAll('#cam [data-v]'))b.classList.toggle('selected',b.dataset.v===opts.view)
   const rows=g.players.map(p=>`<section class="area ${p.id===g.turn?'active':''}"><div class="person">
     <div><i>${p.id+1}</i><b>${esc(p.name)}${p.id===id?' · 我':''}</b> ${p.id===g.start?'✦':''}</div>
@@ -162,11 +219,12 @@ function render(){
     <div class="news">✦　${esc(g.log[0])}</div>
     ${g.result?'':work(g,a)}<div class="hand">${g.hand.map(handcard).join('')}</div></div>`
   $('.hand').scrollLeft=scroll
+  main.scrollTop=0
 }
 
 function choose(k){
   const g=state.game
-  if(chosen.includes(k)){chosen=chosen.filter(c=>c!==k);scene.inspect(null)}
+  if(chosen.includes(k)){chosen=chosen.filter(c=>c!==k);scene?.inspect(null)}
   else{
     const game=k.startsWith('g')||!g.hand.includes(k)
     if(!game&&['build','bonus'].includes(mode)&&!chosen.some(c=>c[0]==='g'))return toast('先盖放一张桌游牌')
@@ -179,7 +237,7 @@ function choose(k){
       chosen=chosen.slice(0,need)
      }else if(chosen.filter(c=>c[0]==='m').length>=g.prompt.needs[chosen.find(c=>c[0]==='g')])return toast('人数已齐，可先点选要换下的社员')
     }
-    chosen.push(k);if(!game&&opts.view==='first')scene.inspect(k)
+    chosen.push(k);if(!game&&opts.view==='first')scene?.inspect(k)
   }
   render()
 }
@@ -192,7 +250,17 @@ document.addEventListener('click',async e=>{
   const btn=e.target.closest('[data-a]')
   if(!btn)return
   const {a,v}=btn.dataset,g=state?.game,q=g?.prompt
+  if(!$('#deal').hidden)finishDeal()
   switch(a){
+    case 'skipDeal':if(!scene)render();break
+    case 'fullscreen':{
+     if(document.fullscreenElement){await document.exitFullscreen();break}
+     try{await document.documentElement.requestFullscreen?.({navigationUI:'hide'})}catch{}
+     try{await screen.orientation.lock('landscape')}catch{
+      if(matchMedia('(orientation:portrait)').matches)toast('请关闭系统方向锁定，将手机横过来')
+     }
+     break
+    }
     case 'lobby':window.open('/','_blank','noopener');break
     case 'share':show('<h2>邀请好友</h2>'+invitation());break
     case 'native':try{await navigator.share({title:'辉光宇宙',url:state.invite})}catch{}break
@@ -214,6 +282,7 @@ document.addEventListener('click',async e=>{
     case 'camera':$('#targets').hidden=true;dismiss();opts.view=v;opts.zoom=1;scene.home();render();break
     case 'close':dialog.close();break
     case 'copy':
+      if(!state.invite){dialog.close();toast('邀请已失效，请检查开桌窗口');break}
       try{await navigator.clipboard.writeText(state.invite);toast('已复制邀请链接')}
       catch{show('<h2>邀请链接</h2><input id="link" readonly value="'+esc(state.invite)+'"><p>可长按或按 Ctrl+C 复制。</p>');$('#link').select();try{if(document.execCommand('copy')){dialog.close();toast('已复制邀请链接')}}catch{}}
       break
@@ -262,7 +331,7 @@ function inspect(k){
  $('#gallery').hidden=true
  if(inspected===k)return dismiss()
  inspected=k
- scene.inspect(k)
+ scene?.inspect(k)
  const actions=k.startsWith('m')?['use','join']:['build','bonus']
  $('#peek').innerHTML=button('dismiss','×','','close')+detail(k)+actions.filter(t=>state.game.prompt?.types?.includes(t)).map(t=>button('from',titles[t],t+':'+k,'primary')).join('')
  $('#peek').hidden=false
@@ -350,6 +419,13 @@ function installPad(){
   b.onlostpointercapture=b.onpointerup=b.onpointercancel=up
  }
 }
+function screenLabel(){
+ $('#screen').textContent=document.fullscreenElement?'退出全屏':matchMedia('(orientation:portrait)').matches?'横屏':document.fullscreenEnabled?'全屏':''
+ $('#screen').hidden=!$('#screen').textContent
+}
+document.addEventListener('fullscreenchange',screenLabel)
+window.addEventListener('resize',screenLabel)
+screenLabel()
 installPad()
 
 const pendingName=sessionStorage.getItem(key+'name')

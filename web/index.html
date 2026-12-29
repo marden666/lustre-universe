@@ -1,13 +1,14 @@
 <!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="preload" href="cards.json" as="fetch" crossorigin><link rel="modulepreload" href="ui.js">
 <title>辉光宇宙 · 辉光桌游社</title><link rel="icon" href="seal.svg"><link rel="stylesheet" href="style.css"><link rel="stylesheet" href="board.css"><link rel="stylesheet" href="touch.css"><link rel="stylesheet" href="lobby.css"></head>
-<body><header><div class="brand"><img src="seal.svg" alt="">辉光桌游社</div><nav><button data-a="lobby">大厅</button><button data-a="library">牌库</button><button data-a="rules">规则</button><button id="invite" data-a="share" hidden>邀请好友</button></nav></header>
-<section id="stage" hidden><canvas id="world"></canvas><div id="cam"><button data-a="camera" data-v="first">第一人称</button><button data-a="camera" data-v="top">俯视</button><button data-a="home">回正</button><button data-a="audio">音效开</button></div><div id="side"><button data-a="targets" id="throw">🥚 投蛋</button><span id="network"></span>
+<body><header><div class="brand"><img src="seal.svg" alt="">辉光桌游社</div><nav><button data-a="fullscreen" id="screen">横屏</button><button data-a="lobby">大厅</button><button data-a="library">牌库</button><button data-a="rules">规则</button><button id="invite" data-a="share" hidden>邀请好友</button></nav></header>
+<section id="stage" hidden><canvas id="world"></canvas><div id="deal" hidden><span></span><button data-a="skipDeal">跳过</button></div><div id="flat" hidden></div><div id="cam"><button data-a="camera" data-v="first">第一人称</button><button data-a="camera" data-v="top">俯视</button><button data-a="home">回正</button><button data-a="audio">音效开</button></div><div id="side"><button data-a="targets" id="throw">🥚 投蛋</button><span id="network"></span>
 <div id="map"><button data-a="zin">＋</button><button data-a="zout">−</button><button data-a="home">回正</button></div></div>
 <div id="targets" hidden></div>
 <div id="gallery" hidden></div>
 <div id="pad"><button data-key="KeyW">↑</button><button data-key="KeyA">←</button><button data-a="home">◎</button><button data-key="KeyD">→</button><button data-key="KeyS">↓</button><button data-key="KeyQ">降</button><button data-key="KeyE">升</button></div>
 <button id="qte" data-a="slap" hidden><span></span><b>✋ 点击反击</b><i></i></button>
 <svg id="splat" hidden viewBox="0 0 280 240"><path fill="#fffbed" d="M68 158Q-12 147 40 118T13 42Q18 25 83 59T115 7Q134 0 151 45T231 25Q262 18 222 73T275 111Q287 142 224 143T218 192Q240 218 197 205T150 229Q138 241 125 199T40 212Q19 193 68 158Z"/><circle cx="143" cy="118" r="58" fill="#eda117"/><ellipse cx="138" cy="109" rx="52" ry="45" fill="#ffc735"/><ellipse cx="116" cy="90" rx="19" ry="10" fill="#ffe9a2"/></svg>
-<div id="peek" hidden></div><div id="hint">WASD 移动　Q / E 升降　R 复位　拖动转头</div><div id="seats"></div></section><main></main><dialog><div id="inside"></div><button class="close" data-a="close" aria-label="关闭">×</button></dialog><output role="status" hidden></output>
+<div id="peek" hidden></div><div id="hint">WASD 移动　Q / E 升降　R 复位　拖动转头</div><div id="seats"></div></section><main><p class="loading">正在连接牌桌…</p></main><dialog><div id="inside"></div><button class="close" data-a="close" aria-label="关闭">×</button></dialog><output role="status" hidden></output>
 <script src="qrcode.js"></script><script type="module" src="ui.js"></script></body></html>
